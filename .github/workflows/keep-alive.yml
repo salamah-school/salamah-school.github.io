@@ -1,0 +1,40 @@
+# يبقي قاعدة البيانات نشطة في الإجازات. يرسل رابطًا غير موجود، فترد القاعدة بالرفض، ولا تُقرأ بيانات ولا تتغير
+name: keep-alive
+on:
+  schedule:
+    - cron: '17 5,11,17 * * *'
+  push:
+    paths: ['.github/workflows/keep-alive.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: keep-alive
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Query the database
+        run: |
+          URL=$(grep -oE "https://[a-z0-9]+\.supabase\.co" app.js | head -1)
+          KEY=$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" app.js | head -1)
+          ok=0
+          for i in 1 2 3 4 5; do
+            r=$(curl -sS -m 30 -X POST "$URL/rest/v1/rpc/idv_state" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"p_token":"keep-alive"}' || true)
+            case "$r" in *BAD_LINK*) ok=$((ok+1));; *) echo "unexpected: ${r:0:200}";; esac
+            sleep 5
+          done
+          echo "database answered $ok of 5"
+          test "$ok" -ge 1
+      # GitHub يوقف المهام المجدولة في مستودع لم يتغير 60 يومًا، فتُحدَّث علامة واحدة أول كل شهر
+      - name: Monthly mark
+        if: github.event_name == 'schedule'
+        run: |
+          M=$(date -u +%Y-%m)
+          if [ "$(cat .github/last-month 2>/dev/null)" != "$M" ]; then
+            echo "$M" > .github/last-month
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/last-month && git commit -m "keep-alive $M" && git push
+          fi

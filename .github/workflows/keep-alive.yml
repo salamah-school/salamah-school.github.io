@@ -22,7 +22,7 @@ jobs:
           ok=0
           for i in 1 2 3 4 5; do
             r=$(curl -sS -m 30 -X POST "$URL/rest/v1/rpc/idv_state" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"p_token":"keep-alive"}' || true)
-            case "$r" in *BAD_LINK*) ok=$((ok+1));; *) echo "unexpected: ${r:0:200}";; esac
+            case "$r" in *BAD_LINK*|*42501*) ok=$((ok+1));; *) echo "unexpected: ${r:0:200}";; esac
             sleep 5
           done
           echo "database answered $ok of 5"
